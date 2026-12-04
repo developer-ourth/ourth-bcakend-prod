@@ -329,6 +329,13 @@ class MobileOrderController extends Controller
         // Sales order + invoice + payment in Zoho Inventory (the Razorpay webhook dispatches it too; the job is unique)
         \App\Jobs\PushOrderToZoho::dispatch($order->id);
 
+        // WhatsApp marketing: the buyer becomes a customer and their follow-ups stop
+        try {
+            app(\App\Services\Marketing\ContactService::class)->recordOrder($order->fresh());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Marketing order hook failed for order #{$order->id}: " . $e->getMessage());
+        }
+
 
         return response()->json([
             'success' => true,

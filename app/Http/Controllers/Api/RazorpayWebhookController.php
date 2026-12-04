@@ -120,6 +120,13 @@ class RazorpayWebhookController extends Controller
         // Sales order + invoice + payment in Zoho Inventory
         \App\Jobs\PushOrderToZoho::dispatch($order->id);
 
+        // WhatsApp marketing: the buyer becomes a customer and their follow-ups stop
+        try {
+            app(\App\Services\Marketing\ContactService::class)->recordOrder($order);
+        } catch (\Throwable $e) {
+            Log::error("Marketing order hook failed for order #{$order->id}: " . $e->getMessage());
+        }
+
         // Dispatch Meta CAPI Purchase event for high-match score closed-loop attribution
         if (!$order->capi_synced) {
             $capi = new \App\Services\MetaCapiService();

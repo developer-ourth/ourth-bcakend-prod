@@ -218,6 +218,11 @@ class CrmLeadPipelineTest extends TestCase
         User::factory()->create(['phone' => '9000000001', 'crm_segment' => 'B2B_Distributor']);
         User::factory()->create(['phone' => '919000000001', 'crm_segment' => 'B2B_Distributor']); // same number
         User::factory()->create(['phone' => '9000000002', 'crm_segment' => 'B2C']);
+        User::factory()->create(['phone' => '9000000004', 'crm_segment' => 'B2B_Distributor']); // never opted in
+
+        // Consent: only subscribed WhatsApp contacts receive broadcasts
+        \App\Models\MarketingContact::create(['wa_id' => '919000000001', 'opted_in_at' => now()]);
+        \App\Models\MarketingContact::create(['wa_id' => '919000000002', 'opted_in_at' => now()]);
 
         $this->actingAs($admin)->postJson('/api/v1/admin/whatsapp-broadcast', [
             'segment' => 'b2b',
@@ -226,7 +231,7 @@ class CrmLeadPipelineTest extends TestCase
         ])->assertOk()->assertJsonPath('queued_count', 1);
 
         Queue::assertPushed(SendWhatsAppBroadcastMessage::class, 1);
-        Queue::assertPushed(SendWhatsAppBroadcastMessage::class, fn ($job) => $job->phone === '9000000001' && $job->templateName === 'b2b_catalogue');
+        Queue::assertPushed(SendWhatsAppBroadcastMessage::class, fn ($job) => $job->phone === '919000000001' && $job->templateName === 'b2b_catalogue');
     }
 
     public function test_csv_import_skips_invalid_and_duplicate_numbers(): void

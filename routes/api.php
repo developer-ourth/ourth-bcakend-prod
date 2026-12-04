@@ -60,6 +60,54 @@ Route::prefix('v1')->group(function () {
         // Meta Lead Ads form submissions
         Route::get('/webhooks/meta-lead-form', [\App\Http\Controllers\Api\MetaLeadAdsController::class, 'verifyWebhook']);
         Route::post('/webhooks/meta-lead-form', [\App\Http\Controllers\Api\MetaLeadAdsController::class, 'handleWebhook']);
+
+        // Instagram DMs and comments
+        Route::get('/webhooks/instagram', [\App\Http\Controllers\Api\InstagramWebhookController::class, 'verifyWebhook']);
+        Route::post('/webhooks/instagram', [\App\Http\Controllers\Api\InstagramWebhookController::class, 'handleWebhook']);
+    });
+
+    // Tracked WhatsApp links (Instagram bio / stories / influencers), public
+    Route::post('/marketing/links/{code}/click', [\App\Http\Controllers\Api\MarketingLinkController::class, 'click'])
+        ->middleware('throttle:60,1');
+
+    // WhatsApp & Instagram marketing: inbox, leads, campaigns, automation
+    Route::prefix('admin/marketing')->middleware(['auth:sanctum', 'role:admin,marketing'])->group(function () {
+        $inbox = \App\Http\Controllers\Api\Admin\Marketing\InboxController::class;
+        $campaigns = \App\Http\Controllers\Api\Admin\Marketing\CampaignController::class;
+        $automation = \App\Http\Controllers\Api\Admin\Marketing\AutomationController::class;
+
+        Route::get('/summary', [$inbox, 'summary']);
+        Route::get('/conversations', [$inbox, 'conversations']);
+        Route::get('/conversations/{contact}', [$inbox, 'show']);
+        Route::post('/conversations/{contact}/send', [$inbox, 'send'])->middleware('throttle:60,1');
+        Route::get('/contacts', [$inbox, 'contacts']);
+        Route::patch('/contacts/{contact}', [$inbox, 'update']);
+        Route::get('/team', [$inbox, 'team']);
+        Route::get('/products', [$inbox, 'products']);
+
+        Route::get('/campaigns', [$campaigns, 'index']);
+        Route::post('/campaigns', [$campaigns, 'store'])->middleware('throttle:20,1');
+        Route::get('/campaigns/{campaign}', [$campaigns, 'show']);
+        Route::post('/campaigns/{campaign}/cancel', [$campaigns, 'cancel']);
+        Route::post('/audience/preview', [$campaigns, 'preview']);
+        Route::post('/campaigns-test', [$campaigns, 'test'])->middleware('throttle:10,1');
+        Route::get('/templates', [$campaigns, 'templates']);
+        Route::post('/templates/sync', [$campaigns, 'syncTemplates'])->middleware('throttle:10,1');
+
+        Route::get('/sequences', [$automation, 'sequences']);
+        Route::post('/sequences', [$automation, 'saveSequence']);
+        Route::put('/sequences/{sequence}', [$automation, 'saveSequence']);
+        Route::delete('/sequences/{sequence}', [$automation, 'deleteSequence']);
+        Route::get('/links', [$automation, 'links']);
+        Route::post('/links', [$automation, 'saveLink']);
+        Route::put('/links/{link}', [$automation, 'saveLink']);
+        Route::delete('/links/{link}', [$automation, 'deleteLink']);
+        Route::get('/auto-replies', [$automation, 'autoReplies']);
+        Route::post('/auto-replies', [$automation, 'saveAutoReply']);
+        Route::put('/auto-replies/{rule}', [$automation, 'saveAutoReply']);
+        Route::delete('/auto-replies/{rule}', [$automation, 'deleteAutoReply']);
+        Route::get('/settings', [$automation, 'settings']);
+        Route::put('/settings', [$automation, 'saveSettings']);
     });
 
     // CRM: Marketing Attribution, WhatsApp Broadcast & Sales Lead Pipeline

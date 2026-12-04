@@ -56,6 +56,8 @@ return [
         // Approved WhatsApp template sent to new Lead Ad leads; its body takes {{1}} = name.
         'lead_welcome_template' => env('META_LEAD_WELCOME_TEMPLATE'),
         'template_language' => env('META_TEMPLATE_LANGUAGE', 'en'),
+        // Graph API version for the marketing module (WhatsApp + Instagram)
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
     ],
 
     // Zoho Inventory (India data centre). Zoho is the source of truth for stock;
