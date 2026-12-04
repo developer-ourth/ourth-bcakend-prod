@@ -188,6 +188,7 @@ Route::prefix('v1')->group(function () {
 
         Route::post('/app-settings', [AppSettingController::class, 'store']);
         Route::post('/website-settings', [AppSettingController::class, 'store']);
+        Route::get('/settings/secrets-status', [AppSettingController::class, 'secretsStatus']);
 
         Route::post('/categories', [CategoryController::class, 'store']);
         Route::put('/categories/{category}', [CategoryController::class, 'update']);
