@@ -7,6 +7,7 @@ use App\Models\MarketingCampaign;
 use App\Models\MarketingTemplate;
 use App\Services\Marketing\AudienceQuery;
 use App\Services\Marketing\CampaignService;
+use App\Services\Marketing\ClickTracker;
 use App\Services\Marketing\ContactService;
 use App\Services\Marketing\MarketingSettings;
 use App\Services\Marketing\WhatsAppCloud;
@@ -105,6 +106,7 @@ class CampaignController extends Controller
             'template_language' => 'required|string|max:10',
             'body_params' => 'nullable|array|max:10',
             'header_media_url' => 'nullable|url|max:500',
+            'link_url' => 'nullable|url|max:500',
         ]);
 
         $waId = PhoneNumber::toE164Digits($data['phone']);
@@ -114,7 +116,11 @@ class CampaignController extends Controller
 
         [$contact] = $contacts->forWhatsApp($waId, null, 'manual');
         $params = array_map(fn ($p) => MarketingSettings::personalize((string) $p, $contact), $data['body_params'] ?? []);
-        $message = $whatsapp->template($contact, $data['template_name'], $data['template_language'], $params, $data['header_media_url'] ?? null, ['sent_by_user_id' => $request->user()->id]);
+        // A tracked URL button (/r/{{1}}) must be filled in, or WhatsApp rejects the template
+        [$button] = app(ClickTracker::class)->templateButton($data['template_name'], $data['template_language'],
+            $data['link_url'] ?? MarketingSettings::get('marketing_shop_url'), $contact, 'test');
+
+        $message = $whatsapp->template($contact, $data['template_name'], $data['template_language'], $params, $data['header_media_url'] ?? null, ['sent_by_user_id' => $request->user()->id], [$button]);
 
         return response()->json([
             'success' => $message->status !== 'failed',

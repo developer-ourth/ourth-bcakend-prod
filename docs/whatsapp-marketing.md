@@ -66,6 +66,7 @@ Set up in **Automations**. Each one needs an approved template. Pick it, then ma
 
 - Each message is sent **once** per order or cart.
 - Until an *Order confirmed* template is set, the old plain-text confirmation is still sent.
+- Abandoned-cart and reorder reminders send nothing until they are switched on with a template.
 - If the template has a URL button ending in `https://www.healingourth.com/r/{{1}}`, the button gets a tracked link (order page, cart, or the product to reorder).
 
 ## AI sales assistant

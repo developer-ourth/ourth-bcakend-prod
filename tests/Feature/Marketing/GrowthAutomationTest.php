@@ -14,7 +14,6 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
-use App\Models\Vendor;
 use App\Services\Marketing\AiSalesAssistant;
 use App\Services\Marketing\AutomatedMessages;
 use App\Services\Marketing\ClickTracker;
@@ -132,6 +131,38 @@ class GrowthAutomationTest extends TestCase
         $this->assertSame(['Asha', 'Areca Plate', 'GREEN10'], array_slice($params, 0, 3));
         $this->assertStringStartsWith('https://shop.test/r/', $params[3]);
         $this->assertSame($subscribed->id, (int) explode(':', \App\Models\MarketingAutomationRun::sole()->subject_key)[1]);
+    }
+
+    public function test_cart_reminders_switched_off_send_nothing_even_inside_the_reply_window(): void
+    {
+        $this->cart('9876543210', 'Asha');
+        MarketingContact::create(['wa_id' => '919876543210', 'opted_in_at' => now(), 'last_inbound_at' => now()]);
+
+        $this->travel(2)->hours();
+        $this->artisan('carts:send-abandoned-reminders')->assertSuccessful();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_test_send_and_inbox_send_fill_the_tracked_button(): void
+    {
+        $this->template('sale', ['BODY' => 'Hi {{1}}!', 'URL' => 'https://shop.test/r/{{1}}']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->postJson('/api/v1/admin/marketing/campaigns-test', [
+            'phone' => '9876543210', 'template_name' => 'sale', 'template_language' => 'en', 'body_params' => ['Asha'],
+            'link_url' => 'https://shop.test/products/plate',
+        ])->assertOk();
+
+        $contact = MarketingContact::where('wa_id', '919876543210')->sole();
+        $this->actingAs($admin)->postJson("/api/v1/admin/marketing/conversations/{$contact->id}/send", [
+            'channel' => 'whatsapp', 'kind' => 'template', 'template_name' => 'sale', 'template_language' => 'en', 'body_params' => ['Asha'],
+        ])->assertOk();
+
+        $buttons = Http::recorded(fn (HttpRequest $r) => ($r['template']['components'][1]['sub_type'] ?? null) === 'url');
+        $this->assertCount(2, $buttons);
+        $this->assertSame(['https://shop.test/products/plate', 'https://shop.test'],
+            MarketingClick::orderBy('id')->pluck('url')->all());
     }
 
     public function test_no_marketing_reminders_at_night(): void

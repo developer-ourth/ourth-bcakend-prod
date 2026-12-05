@@ -97,7 +97,8 @@ class AutomatedMessages
     /** Carts left with items for at least the configured delay (default 60 min), within the last day. */
     public function abandonedCarts(): int
     {
-        if (! $this->inSendingHours()) {
+        // Off means off: no reminders at all until a template is set and switched on
+        if (! $this->inSendingHours() || ! self::config('cart_abandoned')['enabled']) {
             return 0;
         }
 
@@ -122,12 +123,7 @@ class AutomatedMessages
                     '{coupon}' => MarketingSettings::get('marketing_coupon_code'),
                 ];
 
-                $fallback = fn (MarketingContact $contact) => $contact->whatsappWindowOpen()
-                    ? $this->whatsapp->text($contact, MarketingSettings::personalize("🌿 Hi {first_name}, you left {$context['{product_name}']} in your OURTH cart! Complete your order: ", $contact)
-                        . $this->clicks->wrap($context['{cart_url}'], $contact, 'cart_abandoned'))
-                    : null;
-
-                if ($this->send('cart_abandoned', "cart:{$cart->id}:{$cart->updated_at->timestamp}", $user->phone, $user->name, $context, $context['{cart_url}'], requiresConsent: true, fallback: $fallback)) {
+                if ($this->send('cart_abandoned', "cart:{$cart->id}:{$cart->updated_at->timestamp}", $user->phone, $user->name, $context, $context['{cart_url}'], requiresConsent: true)) {
                     $sent++;
                 }
             });

@@ -9,6 +9,7 @@ use App\Models\MarketingMessage;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Marketing\ClickTracker;
 use App\Services\Marketing\ContactService;
 use App\Services\Marketing\InstagramGraph;
 use App\Services\Marketing\MarketingSettings;
@@ -129,6 +130,7 @@ class InboxController extends Controller
             'body_params' => 'nullable|array|max:10',
             'body_params.*' => 'nullable|string|max:1000',
             'product_id' => 'required_if:kind,product|nullable|integer|exists:products,id',
+            'link_url' => 'nullable|url|max:500',
         ]);
 
         $log = ['sent_by_user_id' => $request->user()->id];
@@ -158,8 +160,13 @@ class InboxController extends Controller
                 return $this->refuse('This contact unsubscribed (STOP). They must message you or reply START first.');
             }
 
-            $message = $whatsapp->template($contact, $data['template_name'], $data['template_language'] ?? 'en',
-                array_map(fn ($p) => MarketingSettings::personalize((string) $p, $contact), $data['body_params'] ?? []), null, $log);
+            $language = $data['template_language'] ?? 'en';
+            // A tracked URL button (/r/{{1}}) must be filled in, or WhatsApp rejects the template
+            [$button] = app(ClickTracker::class)->templateButton($data['template_name'], $language,
+                $data['link_url'] ?? MarketingSettings::get('marketing_shop_url'), $contact, 'inbox');
+
+            $message = $whatsapp->template($contact, $data['template_name'], $language,
+                array_map(fn ($p) => MarketingSettings::personalize((string) $p, $contact), $data['body_params'] ?? []), null, $log, [$button]);
 
             return $this->sent($message);
         }
