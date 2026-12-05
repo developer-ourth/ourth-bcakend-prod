@@ -208,6 +208,7 @@ class AutomationController extends Controller
         $rules = array_fill_keys(array_keys(MarketingSettings::DEFAULTS), 'nullable|string|max:2000');
         $rules['whatsapp_access_token'] = 'nullable|string|max:1000';
         $rules['instagram_access_token'] = 'nullable|string|max:1000';
+        $rules['marketing_ai_business_info'] = 'nullable|string|max:8000';
         $data = $request->validate($rules);
 
         foreach ($data as $key => $value) {

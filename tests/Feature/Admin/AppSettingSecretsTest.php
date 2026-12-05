@@ -18,6 +18,8 @@ class AppSettingSecretsTest extends TestCase
         AppSetting::create(['key' => 'whatsapp_access_token', 'value' => 'EAAG-secret-token']);
         AppSetting::create(['key' => 'meta_capi_token', 'value' => 'EAAG-capi-token']);
         AppSetting::create(['key' => 'whatsapp_phone_number_id', 'value' => '1234567890']);
+        AppSetting::create(['key' => 'marketing_ai_business_info', 'value' => 'Internal bulk price list']);
+        AppSetting::create(['key' => 'website_whatsapp_popup_enabled', 'value' => 'true']);
     }
 
     public function test_public_settings_never_expose_credentials(): void
@@ -28,6 +30,8 @@ class AppSettingSecretsTest extends TestCase
             $this->assertStringNotContainsString('EAAG-', $response->getContent());
             $response->assertJsonMissingPath('whatsapp_access_token')
                 ->assertJsonMissingPath('meta_capi_token')
+                ->assertJsonMissingPath('marketing_ai_business_info')
+                ->assertJsonPath('website_whatsapp_popup_enabled', 'true')
                 ->assertJsonPath('app_background_color', '#FAF8F3');
         }
     }

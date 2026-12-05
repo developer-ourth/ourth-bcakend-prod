@@ -14,7 +14,10 @@ class AppSettingController extends Controller
     public function index()
     {
         // Public endpoint (app theme, website banners): never expose credentials
-        $settings = AppSetting::whereNotIn('key', AppSetting::SECRET_KEYS)->pluck('value', 'key');
+        // and never the marketing module's internal settings (AI business notes, coupon, bot texts)
+        $settings = AppSetting::whereNotIn('key', AppSetting::SECRET_KEYS)
+            ->where('key', 'not like', 'marketing%')
+            ->pluck('value', 'key');
         
         // Provide defaults if missing from DB entirely
         if (!$settings->has('app_background_color')) {
