@@ -9,9 +9,10 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
 | Leads | Pipeline (new → engaged → hot lead → customer), filters, CSV export |
 | Campaigns | Send approved templates to an audience, now or scheduled; delivered / read / replied / orders / revenue per campaign |
 | Follow-ups | Automatic template sequences for new contacts from a source (e.g. lead-form leads: day 0, day 2, day 5). Stop on reply, order or STOP |
-| Instagram Links | Tracked `healingourth.com/wa/<code>` links for bio, stories, influencers: clicks, leads, customers |
+| Links & QR | Tracked `healingourth.com/wa/<code>` links for bio, stories, influencers, packaging QR codes and the website pop-up: clicks, leads, customers. Download each as a QR code; set an optional welcome message (e.g. a coupon) |
+| Automations | Order confirmed / shipped / delivered, abandoned cart and reorder reminders, each sent as an approved template |
 | Auto-replies | Keyword rules for WhatsApp, Instagram DMs and Instagram comments |
-| Settings | WhatsApp / Instagram IDs and tokens, bot texts, hot-lead threshold, webhook URLs |
+| Settings | WhatsApp / Instagram IDs and tokens, bot texts, hot-lead threshold, AI assistant, coupon, reminder timing, website pop-up, webhook URLs |
 
 ## How leads arrive
 
@@ -23,6 +24,9 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
 | Instagram lead-form ad | Contact `meta_lead_ad`, opted in by the form; the `meta_lead_ad` follow-up sequence starts |
 | Instagram DM | Contact `instagram_dm`; automatic reply with a **Chat on WhatsApp** button. That link carries the contact's personal code, so the Instagram and WhatsApp conversations merge |
 | Instagram comment matching a keyword rule | Contact `instagram_comment`; one private DM with the WhatsApp link, plus an optional public reply |
+| QR code on the packaging, or the website pop-up | Contact `link` with that link's code; the first message gets the link's welcome text (e.g. a coupon) |
+| Tick-box "Send me updates on WhatsApp" at sign-up or checkout | Contact `signup` or `checkout`, opted in |
+| Any website order | Contact `website_order` for order updates; **not** opted in to marketing unless they ticked the box or messaged us |
 
 ## Consent (Meta policy)
 
@@ -39,12 +43,58 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
 | First message | 10 |
 | Reply after 12h+ silence | 3 |
 | Opened the catalogue or a product | 5 |
+| Clicked a tracked link (first click) | 2 |
+| Asked the AI assistant about a product | 5 |
 | "Talk to us" | 10 |
 | Bulk/B2B enquiry (also tagged `b2b` and flagged for a person) | 20 |
 | Paid order (becomes **Customer**; follow-ups stop) | 50 |
 
 - **Engaged:** 10 points or more.
 - **Hot lead:** at or above the threshold in Settings (default 40). The sales inbox gets an email (`MARKETING_LEADS_EMAIL`, otherwise `ADMIN_NOTIFICATION_EMAIL`).
+
+## Automated messages
+
+Set up in **Automations**. Each one needs an approved template. Pick it, then map the template's `{{1}}`, `{{2}}`… to placeholders such as `{first_name}`, `{order_number}`, `{product_name}`, `{coupon}`, `{cart_url}`.
+
+| Automation | When | Who gets it |
+|---|---|---|
+| Order confirmed | Order status becomes *confirmed* | Every customer with a phone number (utility template, no opt-in needed) |
+| Order shipped | Status becomes *dispatched* | Same as above |
+| Order delivered | Status becomes *delivered* | Same as above |
+| Abandoned cart | Cart untouched for 60 min (Settings), checked every 15 min, within the last day | **Subscribed contacts only**; 10am–8pm India time |
+| Reorder reminder | 30 days (Settings) after delivery, if they haven't ordered again | **Subscribed contacts only**; 10am–8pm India time |
+
+- Each message is sent **once** per order or cart.
+- Until an *Order confirmed* template is set, the old plain-text confirmation is still sent.
+- If the template has a URL button ending in `https://www.healingourth.com/r/{{1}}`, the button gets a tracked link (order page, cart, or the product to reorder).
+
+## AI sales assistant
+
+Claude answers WhatsApp messages that don't match a keyword rule or a menu button.
+
+- **What it knows:** the live product catalogue (names, packs, prices, minimum order) and the business info written in Settings (delivery areas, timelines, return policy, bulk pricing).
+- **Rules it follows:** it never invents prices, stock or delivery dates.
+- **Handing over to a person:** for bulk quotes, complaints, or anything it isn't sure about, it marks the chat **Needs a person**. It also does this if the API fails.
+- **Lead details:** it reads interest, quantity and city from the chat. Bulk enquiries are tagged `b2b` and scored.
+- **When it stays quiet:**
+  - for an hour after a team member replies;
+  - once a contact reaches the daily limit (30 replies by default).
+- **AI replies in the inbox** carry an **AI** badge.
+- **Setup:**
+  - set `ANTHROPIC_API_KEY` on the server;
+  - then switch it on in Settings;
+  - optionally set `AI_SALES_MODEL` (default `claude-opus-5-5`) and `AI_SALES_EFFORT` (default `low`).
+- **Fallbacks:** requests have server-side fallbacks enabled. If the model is overloaded, Anthropic answers with a fallback model instead of failing.
+
+## Click & revenue tracking
+
+- **Which links are tracked:** every shop link the bot, the AI, campaigns, follow-ups and automations send becomes a personal short link, `healingourth.com/r/<token>`.
+- **What a click does:**
+  - counts toward the campaign (the **Clicked** column);
+  - adds 2 points to the lead the first time;
+  - opens the shop page with `utm_source=whatsapp` so Google Analytics attributes the visit.
+- **Campaigns:** the template needs a URL button `https://www.healingourth.com/r/{{1}}`. Then enter the page to send people to in the campaign's **Link** field.
+- **Overview revenue:** *Revenue from WhatsApp (30 days)* counts paid orders placed within 7 days after the customer received a WhatsApp message or clicked a tracked link.
 
 ## Go-live checklist
 
@@ -59,7 +109,11 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
    - **Instagram:** `…/api/v1/webhooks/instagram`, fields `messages`, `messaging_postbacks`, `comments`.
    - **Page:** `…/api/v1/webhooks/meta-lead-form`, field `leadgen`.
    - Server env needs `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN`.
-4. **Templates.** Create marketing templates in WhatsApp Manager, wait for approval, then use **Campaigns → Sync templates**.
+4. **Templates.** Create templates in WhatsApp Manager, wait for approval, then use **Campaigns → Sync templates**.
+   - Order confirmed / shipped / delivered: category **Utility**.
+   - Campaigns, abandoned cart, reorder: category **Marketing**.
+   - Give each a URL button `https://www.healingourth.com/r/{{1}}` (example value `abc123`) for click tracking.
+   - Then set them up in **Automations**.
 5. **Instagram:**
    - link the Instagram professional account to the Facebook Page;
    - in Settings, add the Instagram account ID, Page ID and a Page access token;
@@ -67,7 +121,11 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
    - in the Instagram app, turn on *Settings → Messages → Connected tools → Allow access to messages*.
 6. **Server:**
    - the queue worker must be running;
-   - the scheduler runs `marketing:tick` every minute (campaign schedule and follow-ups).
+   - the scheduler runs `marketing:tick` every minute (campaign schedule and follow-ups), `carts:send-abandoned-reminders` every 15 minutes and `marketing:automations` hourly (reorder reminders);
+   - for the AI assistant, set `ANTHROPIC_API_KEY`.
+7. **Packaging & website:**
+   - create a link with channel *Packaging*, add a welcome text with a coupon, and download the QR for the box print;
+   - create one with channel *Website pop-up* and select it in Settings → Website pop-up.
 
 ## Technical notes
 
@@ -81,4 +139,7 @@ Instagram brings people in, and WhatsApp is where they're answered, followed up 
 - **Campaigns:**
   - one queued message per recipient, sent at ~20 per second;
   - Meta rate-limit errors are retried, and the message isn't marked failed.
-- **Tests:** `tests/Feature/Marketing/WhatsAppMarketingTest.php`.
+- **Automations:**
+  - `AutomatedMessages` sends them;
+  - `marketing_automation_runs` (unique per event + order/cart) ensures nothing is sent twice.
+- **Tests:** `tests/Feature/Marketing/WhatsAppMarketingTest.php`, `tests/Feature/Marketing/GrowthAutomationTest.php`.

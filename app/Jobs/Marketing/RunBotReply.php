@@ -15,7 +15,7 @@ class RunBotReply implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $contactId, public int $messageId, public bool $isFirstMessage) {}
+    public function __construct(public int $contactId, public int $messageId, public bool $isFirstMessage, public ?int $linkWelcomeId = null) {}
 
     public function backoff(): array
     {
@@ -28,7 +28,7 @@ class RunBotReply implements ShouldQueue
         $message = MarketingMessage::find($this->messageId);
 
         if ($contact && $message) {
-            $bot->handle($contact, $message, $this->isFirstMessage);
+            $bot->handle($contact, $message, $this->isFirstMessage, $this->linkWelcomeId);
         }
     }
 }

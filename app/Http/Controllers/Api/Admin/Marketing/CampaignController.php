@@ -60,6 +60,7 @@ class CampaignController extends Controller
             'template_language' => $data['template_language'],
             'body_params' => array_values($data['body_params'] ?? []),
             'header_media_url' => $data['header_media_url'] ?? null,
+            'link_url' => $data['link_url'] ?? null,
             'audience' => $data['audience'] ?? [],
             'status' => $scheduled ? 'scheduled' : 'draft',
             'scheduled_at' => $scheduled ? $data['send_at'] : null,
@@ -130,6 +131,9 @@ class CampaignController extends Controller
             'status' => $t->status,
             'body' => collect($t->components ?? [])->firstWhere('type', 'BODY')['text'] ?? '',
             'param_count' => $t->bodyParamCount(),
+            // True when a URL button ends in /r/{{1}}: its clicks can be tracked per recipient
+            'has_tracked_button' => collect(collect($t->components ?? [])->firstWhere('type', 'BUTTONS')['buttons'] ?? [])
+                ->contains(fn ($b) => ($b['type'] ?? null) === 'URL' && str_contains((string) ($b['url'] ?? ''), '/r/{{1}}')),
             'header_format' => $t->headerFormat(),
             'synced_at' => $t->synced_at,
         ])]);
@@ -185,6 +189,7 @@ class CampaignController extends Controller
             'body_params' => 'nullable|array|max:10',
             'body_params.*' => 'nullable|string|max:1000',
             'header_media_url' => 'nullable|url|max:500',
+            'link_url' => 'nullable|url|max:500',
             'audience' => 'nullable|array',
             'audience.stages' => 'nullable|array',
             'audience.sources' => 'nullable|array',
@@ -205,6 +210,7 @@ class CampaignController extends Controller
             'template_language' => $c->template_language,
             'body_params' => $c->body_params ?? [],
             'header_media_url' => $c->header_media_url,
+            'link_url' => $c->link_url,
             'audience' => $c->audience ?? [],
             'status' => $c->status,
             'scheduled_at' => $c->scheduled_at,

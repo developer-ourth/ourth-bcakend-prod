@@ -17,6 +17,8 @@ class CampaignService
 {
     private const PER_SECOND = 20;
 
+    public function __construct(private ClickTracker $clicks) {}
+
     /** Days after delivery in which a reply or a paid order counts towards the campaign. */
     public const REPLY_WINDOW_DAYS = 3;
     public const ORDER_WINDOW_DAYS = 7;
@@ -48,13 +50,17 @@ class CampaignService
 
             foreach ($contacts as $contact) {
                 $params = array_map(fn ($p) => MarketingSettings::personalize((string) $p, $contact), $campaign->body_params ?? []);
+                // A tracked button (template URL ending in /r/{{1}}) gets its own token per recipient
+                [$button] = $campaign->link_url
+                    ? $this->clicks->templateButton($campaign->template_name, $campaign->template_language, $campaign->link_url, $contact, 'campaign', $campaign->id)
+                    : [null];
                 $rows[] = [
                     'contact_id' => $contact->id,
                     'channel' => 'whatsapp',
                     'direction' => 'out',
                     'type' => 'template',
                     'body' => WhatsAppCloud::renderTemplate($campaign->template_name, $campaign->template_language, $params),
-                    'payload' => json_encode(['request' => WhatsAppCloud::templateRequest($campaign->template_name, $campaign->template_language, $params, $campaign->header_media_url)]),
+                    'payload' => json_encode(['request' => WhatsAppCloud::templateRequest($campaign->template_name, $campaign->template_language, $params, $campaign->header_media_url, [$button])]),
                     'status' => 'queued',
                     'campaign_id' => $campaign->id,
                     'created_at' => $now,
@@ -141,6 +147,7 @@ class CampaignService
             'delivered' => $delivered,
             'read' => (int) ($counts['read'] ?? 0),
             'failed' => (int) ($counts['failed'] ?? 0),
+            'clicked' => \App\Models\MarketingClick::where('campaign_id', $campaign->id)->whereNotNull('first_clicked_at')->count(),
             'replied' => $replied,
             'orders' => (int) ($orders->orders ?? 0),
             'revenue' => round((float) ($orders->revenue ?? 0), 2),

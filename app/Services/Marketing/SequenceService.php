@@ -82,9 +82,13 @@ class SequenceService
 
             try {
                 $params = array_map(fn ($p) => MarketingSettings::personalize((string) $p, $contact), $step['body_params'] ?? []);
+                // Resolved here, not injected: ClickTracker depends on ContactService, which depends on this class
+                [$button] = ! empty($step['link_url'])
+                    ? app(ClickTracker::class)->templateButton($step['template_name'], $step['template_language'] ?? 'en', $step['link_url'], $contact, 'sequence')
+                    : [null];
                 $whatsapp->template($contact, $step['template_name'], $step['template_language'] ?? 'en', $params, $step['header_media_url'] ?? null, [
                     'enrollment_id' => $enrollment->id,
-                ]);
+                ], [$button]);
                 $sent++;
             } catch (WhatsAppRateLimited $e) {
                 Log::warning("Sequence step delayed for enrollment #{$enrollment->id}: " . $e->getMessage());

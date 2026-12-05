@@ -167,6 +167,7 @@ class AuthController extends Controller
             'role' => 'nullable|in:consumer,vendor',
             'business_name' => 'nullable|string|max:255',
             'gstin' => 'nullable|string|max:15|unique:vendors,gstin',
+            'whatsapp_opt_in' => 'nullable|boolean',
         ]);
 
         $role = $request->input('role', 'consumer');
@@ -190,6 +191,17 @@ class AuthController extends Controller
                 'role' => 'consumer',
                 'email_verified_at' => now(),
             ]);
+        }
+
+        // Ticked "Send me offers on WhatsApp" at sign-up: explicit marketing consent
+        if ($request->boolean('whatsapp_opt_in') && $user->phone) {
+            try {
+                $marketing = app(\App\Services\Marketing\ContactService::class);
+                [$contact] = $marketing->forWhatsApp($user->phone, $user->name, 'signup');
+                $marketing->optIn($contact, 'signup', explicit: true);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Sign-up WhatsApp opt-in failed: ' . $e->getMessage());
+            }
         }
 
         $token = $user->createToken('dashboard')->plainTextToken;

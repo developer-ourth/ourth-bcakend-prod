@@ -578,6 +578,17 @@ class MobileOrderController extends Controller
             return $order;
         });
 
+        // Ticked "Send me offers on WhatsApp" at checkout: explicit marketing consent
+        if (! empty($validated['whatsapp_opt_in'])) {
+            try {
+                $marketing = app(\App\Services\Marketing\ContactService::class);
+                [$contact] = $marketing->forWhatsApp($validated['delivery_phone'], $user->name, 'checkout');
+                $marketing->optIn($contact, 'checkout', explicit: true);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Checkout WhatsApp opt-in failed: ' . $e->getMessage());
+            }
+        }
+
         // If COD, mark as confirmed and push to shadowfax
         if ($validated['payment_method'] === 'cod') {
             $order->update(['order_status' => 'confirmed']);

@@ -80,6 +80,14 @@ return [
         'orders_from' => env('ZOHO_ORDERS_FROM'),
     ],
 
+    // Claude: WhatsApp AI sales assistant (switched on in Marketing Settings)
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'sales_model' => env('AI_SALES_MODEL', 'claude-opus-5-5'),
+        // Chat replies don't need deep reasoning; raise to "medium" if answers need more care
+        'sales_effort' => env('AI_SALES_EFFORT', 'low'),
+    ],
+
     // Self-hosted Krayin CRM (see ourth-social-media/README.md).
     'krayin' => [
         'url' => rtrim((string) env('KRAYIN_URL', ''), '/'),

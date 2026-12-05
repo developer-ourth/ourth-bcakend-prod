@@ -168,7 +168,8 @@ class WhatsAppMarketingTest extends TestCase
         $this->whatsappList('919876543210', "product_{$product->id}", 'Areca Plate 10in');
 
         Http::assertSent(fn (HttpRequest $r) => ($r['interactive']['type'] ?? null) === 'cta_url'
-            && str_starts_with($r['interactive']['action']['parameters']['url'], 'https://shop.test/products/areca-plate-10?'));
+            && str_starts_with($r['interactive']['action']['parameters']['url'], 'https://shop.test/r/'));
+        $this->assertDatabaseHas('marketing_clicks', ['url' => 'https://shop.test/products/areca-plate-10', 'source' => 'bot_product']);
         $this->assertContains('interest:food', MarketingContact::sole()->tags);
     }
 

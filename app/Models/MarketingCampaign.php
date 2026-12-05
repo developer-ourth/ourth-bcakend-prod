@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class MarketingCampaign extends Model
 {
     protected $fillable = [
-        'name', 'template_name', 'template_language', 'body_params', 'header_media_url', 'audience', 'status',
+        'name', 'template_name', 'template_language', 'body_params', 'header_media_url', 'link_url', 'audience', 'status',
         'scheduled_at', 'started_at', 'finished_at', 'recipients_count', 'created_by', 'error',
     ];
 

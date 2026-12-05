@@ -23,6 +23,20 @@ class MarketingSettings
         'marketing_shop_url' => 'https://www.healingourth.com',
         'instagram_account_id' => '',
         'instagram_page_id' => '',
+        // AI sales assistant (needs ANTHROPIC_API_KEY on the server)
+        'marketing_ai_enabled' => 'false',
+        'marketing_ai_business_info' => '',
+        'marketing_ai_daily_limit' => '30',
+        // Automatic messages
+        'marketing_coupon_code' => '',
+        'marketing_cart_delay_minutes' => '60',
+        'marketing_reorder_days' => '30',
+        // Website "Get offers on WhatsApp" pop-up (public: read by the website)
+        'website_whatsapp_popup_enabled' => 'false',
+        'website_whatsapp_popup_link_code' => '',
+        'website_whatsapp_popup_title' => 'Get 10% off on WhatsApp 🌿',
+        'website_whatsapp_popup_text' => 'Chat with us on WhatsApp for offers, bulk prices and order updates.',
+        'website_whatsapp_popup_delay' => '15',
     ];
 
     private static ?array $cache = null;
@@ -62,6 +76,8 @@ class MarketingSettings
 
         $values['whatsapp_access_token_set'] = filled(self::get('whatsapp_access_token'));
         $values['instagram_access_token_set'] = filled(self::get('instagram_access_token'));
+        $values['ai_key_set'] = filled(config('services.anthropic.api_key'));
+        $values['ai_model'] = (string) config('services.anthropic.sales_model');
 
         return $values;
     }

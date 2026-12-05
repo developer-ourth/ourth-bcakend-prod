@@ -63,8 +63,14 @@ class WhatsAppInbound
             $contact = $this->contacts->mergeInto($contact, $igContact);
         }
 
+        // First arrival through this link: its own welcome message (e.g. a coupon) replaces the default one
+        $linkWelcome = null;
         if ($link) {
-            $this->contacts->tag($contact, 'link:' . Str::lower($link->code));
+            $tag = 'link:' . Str::lower($link->code);
+            if (! in_array($tag, $contact->tags ?? [], true) && filled($link->welcome_text)) {
+                $linkWelcome = $link->id;
+            }
+            $this->contacts->tag($contact, $tag);
         }
 
         $isFirstMessage = $created || ! MarketingMessage::where('contact_id', $contact->id)->where('direction', 'in')->exists();
@@ -118,7 +124,7 @@ class WhatsAppInbound
             $this->contacts->addScore($contact, ContactService::SCORE_REPLY, 'replied');
         }
 
-        RunBotReply::dispatch($contact->id, $inbound->id, $isFirstMessage);
+        RunBotReply::dispatch($contact->id, $inbound->id, $isFirstMessage, $linkWelcome);
     }
 
     private function handleStatus(array $status): void

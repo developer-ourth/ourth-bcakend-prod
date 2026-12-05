@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin\Marketing;
 
 use App\Http\Controllers\Controller;
+use App\Models\MarketingClick;
 use App\Models\MarketingContact;
 use App\Models\MarketingMessage;
 use App\Models\Order;
@@ -41,6 +42,8 @@ class InboxController extends Controller
             'by_source' => MarketingContact::select('source', DB::raw('COUNT(*) as total'))->groupBy('source')->pluck('total', 'source'),
             'hot_score' => $hot,
             'configured' => ['whatsapp' => $whatsapp->configured(), 'instagram' => $instagram->configured()],
+            'clicks_30d' => MarketingClick::where('first_clicked_at', '>=', now()->subDays(30))->count(),
+            'whatsapp_revenue_30d' => $this->whatsappRevenue(30),
         ]]);
     }
 
@@ -105,6 +108,8 @@ class InboxController extends Controller
                 'error' => $m->error,
                 'sent_by' => $m->sender?->name,
                 'campaign' => $m->campaign?->name,
+                'ai' => (bool) ($m->payload['ai'] ?? false),
+                'automation' => $m->payload['automation'] ?? null,
                 'automated' => $m->direction === 'out' && ! $m->sent_by_user_id,
                 'created_at' => $m->created_at,
                 'read_at' => $m->read_at,
@@ -216,6 +221,33 @@ class InboxController extends Controller
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────
+
+    /**
+     * Paid orders in the last $days days whose buyer got a WhatsApp message from us,
+     * or clicked one of our tracked links, in the 7 days before ordering.
+     *
+     * @return array{orders: int, revenue: float}
+     */
+    private function whatsappRevenue(int $days): array
+    {
+        $contactByUser = MarketingContact::whereNotNull('user_id')->pluck('id', 'user_id');
+
+        $orders = Order::where('payment_status', 'paid')
+            ->where('created_at', '>=', now()->subDays($days))
+            ->whereIn('user_id', $contactByUser->keys())
+            ->get(['id', 'user_id', 'total_amount', 'created_at']);
+
+        $influenced = $orders->filter(function (Order $order) use ($contactByUser) {
+            $contactId = $contactByUser[$order->user_id];
+            $window = [$order->created_at->copy()->subDays(7), $order->created_at];
+
+            return MarketingMessage::where('contact_id', $contactId)->where('direction', 'out')->whereNotNull('sent_at')
+                ->whereBetween('sent_at', $window)->exists()
+                || MarketingClick::where('contact_id', $contactId)->whereBetween('first_clicked_at', $window)->exists();
+        });
+
+        return ['orders' => $influenced->count(), 'revenue' => round((float) $influenced->sum('total_amount'), 2)];
+    }
 
     private function filtered($query, Request $request)
     {

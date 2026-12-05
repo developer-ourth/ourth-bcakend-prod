@@ -4,6 +4,7 @@ namespace App\Services\Marketing;
 
 use App\Models\MarketingAutoReply;
 use App\Models\MarketingContact;
+use App\Models\MarketingLink;
 use App\Models\MarketingMessage;
 use App\Models\Product;
 use Illuminate\Support\Str;
@@ -25,11 +26,18 @@ class WhatsAppBot
     /** The bot stays silent this long after a team member replied. */
     private const HUMAN_QUIET_MINUTES = 60;
 
-    public function __construct(private WhatsAppCloud $whatsapp, private ContactService $contacts) {}
+    public function __construct(private WhatsAppCloud $whatsapp, private ContactService $contacts, private AiSalesAssistant $ai, private ClickTracker $clicks) {}
 
-    public function handle(MarketingContact $contact, MarketingMessage $inbound, bool $isFirstMessage): void
+    public function handle(MarketingContact $contact, MarketingMessage $inbound, bool $isFirstMessage, ?int $linkWelcomeId = null): void
     {
         if (! MarketingSettings::botEnabled() || $contact->opted_out_at) {
+            return;
+        }
+
+        // Came through a QR code / pop-up / bio link with its own welcome (e.g. a coupon)
+        if ($linkWelcomeId && ($link = MarketingLink::find($linkWelcomeId)) && filled($link->welcome_text)) {
+            $this->sendMenu($contact, $link->welcome_text);
+
             return;
         }
 
@@ -53,8 +61,68 @@ class WhatsAppBot
             return;
         }
 
+        if ($this->ai->enabled() && $this->ai->withinDailyLimit($contact)) {
+            $this->replyWithAi($contact, $isFirstMessage);
+
+            return;
+        }
+
         if ($isFirstMessage) {
             $this->sendMenu($contact);
+        }
+    }
+
+    /** Claude answers; its buying signals update the lead, and it can hand the chat to a person. */
+    private function replyWithAi(MarketingContact $contact, bool $isFirstMessage): void
+    {
+        $result = $this->ai->answer($contact);
+
+        if (! $result) {
+            // Never leave a customer unanswered because the AI failed
+            $isFirstMessage ? $this->sendMenu($contact) : $contact->forceFill(['needs_human' => true])->save();
+
+            return;
+        }
+
+        $reply = $this->clicks->wrapShopLinks($result['reply'], $contact, 'ai');
+        $message = $isFirstMessage
+            ? $this->whatsapp->buttons($contact, $reply, self::MENU)
+            : $this->whatsapp->text($contact, $reply);
+
+        $message->forceFill(['payload' => array_merge($message->payload ?? [], [
+            'ai' => true,
+            'ai_usage' => $result['usage'],
+            'ai_signals' => array_diff_key($result, array_flip(['reply', 'usage'])),
+        ])])->save();
+
+        foreach (Product::whereIn('id', $result['product_ids'])->get() as $product) {
+            $this->contacts->tag($contact, 'interest:' . Str::slug((string) ($product->category ?: $product->name)));
+        }
+
+        if ($result['product_ids'] && ! in_array('ai:product_interest', $contact->tags ?? [], true)) {
+            $this->contacts->tag($contact, 'ai:product_interest');
+            $this->contacts->addScore($contact, ContactService::SCORE_PRODUCT_INTEREST, 'asked about products');
+        }
+
+        if ($result['bulk_inquiry'] && ! in_array('b2b', $contact->tags ?? [], true)) {
+            $this->contacts->tag($contact, 'b2b');
+            $this->contacts->addScore($contact, ContactService::SCORE_BULK_ENQUIRY, trim('bulk enquiry ' . $result['quantity'] . ' ' . $result['city']));
+        }
+
+        if ($result['handoff']) {
+            $contact->forceFill(['needs_human' => true])->save();
+            $this->contacts->addScore($contact, ContactService::SCORE_TALK_TO_US, $result['handoff_reason'] ?: 'AI handed the chat to the team');
+        }
+
+        // One product the customer is clearly after: show its card with a Buy button (once a day)
+        if (count($result['product_ids']) === 1 && ! $result['handoff']) {
+            $productId = $result['product_ids'][0];
+            $shownToday = MarketingMessage::where('contact_id', $contact->id)->where('direction', 'out')
+                ->where('created_at', '>=', now()->subDay())->where('payload->product_id', $productId)->exists();
+
+            if (! $shownToday && ($product = Product::find($productId))) {
+                $this->sendProduct($contact, $product);
+            }
         }
     }
 
@@ -70,7 +138,7 @@ class WhatsAppBot
             ->limit(10)->get();
 
         if ($products->isEmpty()) {
-            $this->whatsapp->text($contact, 'Browse all our products here: ' . MarketingSettings::get('marketing_shop_url') . '/products');
+            $this->whatsapp->text($contact, 'Browse all our products here: ' . $this->clicks->wrap(MarketingSettings::get('marketing_shop_url') . '/products', $contact, 'bot_catalogue'));
 
             return;
         }
@@ -131,10 +199,10 @@ class WhatsAppBot
             . ($product->unit ? " / {$product->unit}" : '')
             . ($product->description ? "\n\n" . Str::limit(strip_tags((string) $product->description), 300) : '');
 
-        $url = MarketingSettings::get('marketing_shop_url') . '/products/' . ($product->slug ?: $product->sku ?: $product->id)
-            . '?utm_source=whatsapp&utm_medium=bot&utm_campaign=catalogue';
+        $url = $this->clicks->wrap(MarketingSettings::get('marketing_shop_url') . '/products/' . ($product->slug ?: $product->sku ?: $product->id), $contact, 'bot_product');
 
-        $this->whatsapp->ctaUrl($contact, $body, 'Buy now', $url, $this->publicImageUrl($product->primary_image_url));
+        $message = $this->whatsapp->ctaUrl($contact, $body, 'Buy now', $url, $this->publicImageUrl($product->primary_image_url));
+        $message->forceFill(['payload' => array_merge($message->payload ?? [], ['product_id' => $product->id])])->save();
     }
 
     private function applyRule(MarketingContact $contact, MarketingAutoReply $rule): void

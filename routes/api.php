@@ -69,6 +69,10 @@ Route::prefix('v1')->group(function () {
     // Tracked WhatsApp links (Instagram bio / stories / influencers), public
     Route::post('/marketing/links/{code}/click', [\App\Http\Controllers\Api\MarketingLinkController::class, 'click'])
         ->middleware('throttle:60,1');
+    // Tracked links inside WhatsApp messages (<shop>/r/<token>), public
+    Route::post('/marketing/r/{token}', [\App\Http\Controllers\Api\MarketingLinkController::class, 'track'])
+        ->where('token', '[A-Za-z0-9]{6,16}')
+        ->middleware('throttle:120,1');
 
     // WhatsApp & Instagram marketing: inbox, leads, campaigns, automation
     Route::prefix('admin/marketing')->middleware(['auth:sanctum', 'role:admin,marketing'])->group(function () {
@@ -106,6 +110,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/auto-replies', [$automation, 'saveAutoReply']);
         Route::put('/auto-replies/{rule}', [$automation, 'saveAutoReply']);
         Route::delete('/auto-replies/{rule}', [$automation, 'deleteAutoReply']);
+        Route::get('/automations', [$automation, 'automations']);
+        Route::put('/automations/{event}', [$automation, 'saveAutomation']);
         Route::get('/settings', [$automation, 'settings']);
         Route::put('/settings', [$automation, 'saveSettings']);
     });

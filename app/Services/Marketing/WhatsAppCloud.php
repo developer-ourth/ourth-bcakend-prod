@@ -34,9 +34,9 @@ class WhatsAppCloud
     /**
      * @param  string[]  $bodyParams  values for {{1}}, {{2}} … (personalisation tokens already replaced)
      */
-    public function template(MarketingContact $contact, string $name, string $language, array $bodyParams = [], ?string $headerImage = null, array $log = []): MarketingMessage
+    public function template(MarketingContact $contact, string $name, string $language, array $bodyParams = [], ?string $headerImage = null, array $log = [], array $extraComponents = []): MarketingMessage
     {
-        return $this->send($contact, self::templateRequest($name, $language, $bodyParams, $headerImage), 'template', self::renderTemplate($name, $language, $bodyParams), $log);
+        return $this->send($contact, self::templateRequest($name, $language, $bodyParams, $headerImage, $extraComponents), 'template', self::renderTemplate($name, $language, $bodyParams), $log);
     }
 
     /** Up to 3 reply buttons: [['id' => 'menu_shop', 'title' => 'Shop products'], …] */
@@ -160,7 +160,8 @@ class WhatsAppCloud
         return $this->markFailed($message, "[{$code}] {$error}");
     }
 
-    public static function templateRequest(string $name, string $language, array $bodyParams = [], ?string $headerImage = null): array
+    /** @param  array  $extraComponents  e.g. a tracked URL button from ClickTracker::templateButton() */
+    public static function templateRequest(string $name, string $language, array $bodyParams = [], ?string $headerImage = null, array $extraComponents = []): array
     {
         $components = [];
 
@@ -174,6 +175,8 @@ class WhatsAppCloud
                 'parameters' => array_map(fn ($v) => ['type' => 'text', 'text' => Str::limit((string) $v, 1000, '')], array_values($bodyParams)),
             ];
         }
+
+        array_push($components, ...array_values(array_filter($extraComponents)));
 
         return ['type' => 'template', 'template' => array_filter([
             'name' => $name,

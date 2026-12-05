@@ -16,7 +16,7 @@ class InstagramInbound
 {
     private const HUMAN_QUIET_MINUTES = 60;
 
-    public function __construct(private ContactService $contacts, private InstagramGraph $instagram) {}
+    public function __construct(private ContactService $contacts, private InstagramGraph $instagram, private ClickTracker $clicks) {}
 
     public function process(array $payload): void
     {
@@ -157,7 +157,7 @@ class InstagramInbound
     {
         $buttons = array_values(array_filter([
             ($wa = $this->waLinkFor($contact)) ? ['title' => 'Chat on WhatsApp', 'url' => $wa] : null,
-            ['title' => 'Shop online', 'url' => MarketingSettings::get('marketing_shop_url') . '/products?utm_source=instagram&utm_medium=dm'],
+            ['title' => 'Shop online', 'url' => $this->clicks->wrap(MarketingSettings::get('marketing_shop_url') . '/products', $contact, 'instagram')],
         ]));
 
         $this->instagram->linkButtons($contact, $text, $buttons);

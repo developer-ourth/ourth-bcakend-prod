@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\Admin\Marketing;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\MarketingAutomationRun;
 use App\Models\MarketingAutoReply;
 use App\Models\MarketingContact;
 use App\Models\MarketingLink;
 use App\Models\MarketingSequence;
+use App\Services\Marketing\AutomatedMessages;
 use App\Services\Marketing\MarketingSettings;
 use App\Services\Marketing\SequenceService;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +50,7 @@ class AutomationController extends Controller
             'steps.*.template_language' => 'nullable|string|max:10',
             'steps.*.body_params' => 'nullable|array|max:10',
             'steps.*.header_media_url' => 'nullable|url|max:500',
+            'steps.*.link_url' => 'nullable|url|max:500',
         ]);
 
         $data['steps'] = array_map(fn ($s) => [
@@ -56,6 +59,7 @@ class AutomationController extends Controller
             'template_language' => $s['template_language'] ?? 'en',
             'body_params' => array_values($s['body_params'] ?? []),
             'header_media_url' => $s['header_media_url'] ?? null,
+            'link_url' => $s['link_url'] ?? null,
         ], $data['steps']);
 
         $sequence = $sequence?->exists ? tap($sequence)->update($data) : MarketingSequence::create($data + ['active' => true]);
@@ -92,6 +96,7 @@ class AutomationController extends Controller
             'channel' => ['required', Rule::in(MarketingLink::CHANNELS)],
             'code' => ['nullable', 'regex:/^[A-Za-z0-9]{3,16}$/', Rule::unique('marketing_links', 'code')->ignore($link?->id)],
             'prefill_text' => 'nullable|string|max:400',
+            'welcome_text' => 'nullable|string|max:1000',
             'active' => 'boolean',
         ]);
 
@@ -100,7 +105,10 @@ class AutomationController extends Controller
         // The code at the end tells us which link they came from
         $prefill = preg_replace('/\s*\(ref [A-Za-z0-9]+\)\s*$/', '', $prefill) . " (ref {$code})";
 
-        $values = ['name' => $data['name'], 'channel' => $data['channel'], 'code' => $code, 'prefill_text' => $prefill, 'active' => $data['active'] ?? true];
+        $values = [
+            'name' => $data['name'], 'channel' => $data['channel'], 'code' => $code, 'prefill_text' => $prefill,
+            'welcome_text' => trim($data['welcome_text'] ?? '') ?: null, 'active' => $data['active'] ?? true,
+        ];
         $link = $link?->exists ? tap($link)->update($values) : MarketingLink::create($values);
 
         return response()->json(['success' => true, 'data' => $this->linkRow($link)]);
@@ -148,6 +156,37 @@ class AutomationController extends Controller
         return response()->json(['success' => true]);
     }
 
+    // ── Automatic messages (order updates, abandoned cart, reorder) ────
+
+    public function automations(): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => collect(AutomatedMessages::EVENTS)->map(fn ($meta, $event) => [
+            'event' => $event,
+            'category' => $meta[0],
+            'label' => $meta[1],
+            'placeholders' => $meta[2],
+            'sent_total' => MarketingAutomationRun::where('event', $event)->count(),
+            'sent_7d' => MarketingAutomationRun::where('event', $event)->where('created_at', '>=', now()->subDays(7))->count(),
+        ] + AutomatedMessages::config($event))->values()]);
+    }
+
+    public function saveAutomation(Request $request, string $event): JsonResponse
+    {
+        abort_unless(isset(AutomatedMessages::EVENTS[$event]), 404);
+
+        $data = $request->validate([
+            'enabled' => 'required|boolean',
+            'template_name' => 'required_if:enabled,true|nullable|string|max:512',
+            'template_language' => 'nullable|string|max:10',
+            'body_params' => 'nullable|array|max:10',
+            'body_params.*' => 'nullable|string|max:500',
+        ]);
+
+        AutomatedMessages::saveConfig($event, $data);
+
+        return response()->json(['success' => true, 'data' => AutomatedMessages::config($event)]);
+    }
+
     // ── Settings ────────────────────────────────────────────────────────
 
     public function settings(): JsonResponse
@@ -193,6 +232,7 @@ class AutomationController extends Controller
             'name' => $l->name,
             'channel' => $l->channel,
             'prefill_text' => $l->prefill_text,
+            'welcome_text' => $l->welcome_text,
             'active' => $l->active,
             'clicks' => $l->clicks,
             'share_url' => rtrim(MarketingSettings::get('marketing_shop_url'), '/') . '/wa/' . strtolower($l->code),

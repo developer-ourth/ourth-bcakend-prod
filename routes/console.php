@@ -25,3 +25,4 @@ Schedule::command('zoho push-pending')
 
 // WhatsApp marketing: start scheduled campaigns and send due follow-up steps
 Schedule::command('marketing:tick')->everyMinute()->withoutOverlapping(10);
+Schedule::command('marketing:automations')->hourly()->withoutOverlapping(30);
