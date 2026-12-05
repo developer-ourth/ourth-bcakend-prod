@@ -329,6 +329,13 @@ class MobileOrderController extends Controller
         // Sales order + invoice + payment in Zoho Inventory (the Razorpay webhook dispatches it too; the job is unique)
         \App\Jobs\PushOrderToZoho::dispatch($order->id);
 
+        // WhatsApp marketing: the buyer becomes a customer and their follow-ups stop
+        try {
+            app(\App\Services\Marketing\ContactService::class)->recordOrder($order->fresh());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Marketing order hook failed for order #{$order->id}: " . $e->getMessage());
+        }
+
 
         return response()->json([
             'success' => true,
@@ -570,6 +577,17 @@ class MobileOrderController extends Controller
 
             return $order;
         });
+
+        // Ticked "Send me offers on WhatsApp" at checkout: explicit marketing consent
+        if (! empty($validated['whatsapp_opt_in'])) {
+            try {
+                $marketing = app(\App\Services\Marketing\ContactService::class);
+                [$contact] = $marketing->forWhatsApp($validated['delivery_phone'], $user->name, 'checkout');
+                $marketing->optIn($contact, 'checkout', explicit: true);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Checkout WhatsApp opt-in failed: ' . $e->getMessage());
+            }
+        }
 
         // If COD, mark as confirmed and push to shadowfax
         if ($validated['payment_method'] === 'cod') {

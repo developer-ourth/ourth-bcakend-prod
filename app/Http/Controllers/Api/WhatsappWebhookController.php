@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\VerifiesMetaWebhook;
 use App\Http\Controllers\Controller;
 use App\Services\LeadCaptureService;
+use App\Services\Marketing\WhatsAppInbound;
 use App\Support\PhoneNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -21,13 +22,28 @@ class WhatsappWebhookController extends Controller
 {
     use VerifiesMetaWebhook;
 
-    public function handleWebhook(Request $request, LeadCaptureService $leads)
+    public function handleWebhook(Request $request, LeadCaptureService $leads, WhatsAppInbound $inbound)
     {
         try {
             $this->recordLeads($request->input('entry', []), $leads);
         } catch (\Throwable $e) {
             // Attribution must never stop messages reaching the inbox.
             Log::error('WhatsApp webhook attribution error: ' . $e->getMessage());
+        }
+
+        // Team inbox, consent, bot and delivery statuses (duplicates are ignored, so Meta's retries are safe)
+        foreach ($request->input('entry', []) as $entry) {
+            foreach ($entry['changes'] ?? [] as $change) {
+                if (($change['field'] ?? null) !== 'messages') {
+                    continue;
+                }
+
+                try {
+                    $inbound->process($change['value'] ?? []);
+                } catch (\Throwable $e) {
+                    Log::error('WhatsApp marketing inbox error: ' . $e->getMessage(), ['exception' => $e]);
+                }
+            }
         }
 
         return $this->forwardToChatwoot($request);

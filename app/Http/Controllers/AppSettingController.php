@@ -13,7 +13,11 @@ class AppSettingController extends Controller
      */
     public function index()
     {
-        $settings = AppSetting::pluck('value', 'key');
+        // Public endpoint (app theme, website banners): never expose credentials
+        // and never the marketing module's internal settings (AI business notes, coupon, bot texts)
+        $settings = AppSetting::whereNotIn('key', AppSetting::SECRET_KEYS)
+            ->where('key', 'not like', 'marketing%')
+            ->pluck('value', 'key');
         
         // Provide defaults if missing from DB entirely
         if (!$settings->has('app_background_color')) {
@@ -105,6 +109,11 @@ class AppSettingController extends Controller
         ]);
 
         foreach ($data as $key => $value) {
+            // The settings page never receives stored secrets, so an empty one means "keep it"
+            if (in_array($key, AppSetting::SECRET_KEYS, true) && blank($value)) {
+                continue;
+            }
+
             AppSetting::updateOrCreate(
                 ['key' => $key],
                 ['value' => $value ?? '']
@@ -113,7 +122,25 @@ class AppSettingController extends Controller
 
         return response()->json([
             'message' => 'Settings updated successfully',
-            'settings' => AppSetting::pluck('value', 'key')
+            'settings' => AppSetting::whereNotIn('key', AppSetting::SECRET_KEYS)->pluck('value', 'key'),
+            'secrets_set' => $this->secretsSet(),
         ]);
+    }
+
+    /**
+     * Admin only: which credentials are saved, without their values.
+     */
+    public function secretsStatus()
+    {
+        return response()->json(['success' => true, 'data' => $this->secretsSet()]);
+    }
+
+    private function secretsSet(): array
+    {
+        $stored = AppSetting::whereIn('key', AppSetting::SECRET_KEYS)->pluck('value', 'key');
+
+        return collect(AppSetting::SECRET_KEYS)
+            ->mapWithKeys(fn ($key) => [$key => filled($stored[$key] ?? null)])
+            ->all();
     }
 }

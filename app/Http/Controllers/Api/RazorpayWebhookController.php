@@ -120,18 +120,20 @@ class RazorpayWebhookController extends Controller
         // Sales order + invoice + payment in Zoho Inventory
         \App\Jobs\PushOrderToZoho::dispatch($order->id);
 
+        // WhatsApp marketing: the buyer becomes a customer and their follow-ups stop
+        try {
+            app(\App\Services\Marketing\ContactService::class)->recordOrder($order);
+        } catch (\Throwable $e) {
+            Log::error("Marketing order hook failed for order #{$order->id}: " . $e->getMessage());
+        }
+
         // Dispatch Meta CAPI Purchase event for high-match score closed-loop attribution
         if (!$order->capi_synced) {
             $capi = new \App\Services\MetaCapiService();
             $capi->sendPurchaseEvent($order->fresh());
         }
 
-        // Send Automated WhatsApp Order Confirmation & Shadowfax Live Tracking Link
-        try {
-            $wa = new \App\Services\WhatsAppService();
-            $wa->sendOrderConfirmation($order->fresh());
-        } catch (\Exception $e) {
-            Log::error("Failed to trigger WhatsApp order confirmation for order #{$order->id}: " . $e->getMessage());
-        }
+        // The WhatsApp order confirmation is sent by OrderObserver when the order becomes "confirmed"
+        // (once per order, as an approved template), for online and COD orders alike.
     }
 }

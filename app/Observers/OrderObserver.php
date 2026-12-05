@@ -99,6 +99,11 @@ class OrderObserver
 
         $status = $order->order_status;
 
+        // WhatsApp order update (approved template; sent once per order and status)
+        if (in_array($status, ['confirmed', 'dispatched', 'delivered'], true)) {
+            \App\Jobs\Marketing\SendOrderUpdate::dispatch($order->id, $status)->afterCommit();
+        }
+
         $map = [
             'confirmed'  => ['order_confirmed',   'Order confirmed',   "Great news! Your order #{$order->order_number} has been confirmed."],
             'dispatched' => ['order_dispatched',   'Order dispatched',  "Your order #{$order->order_number} is on its way."],

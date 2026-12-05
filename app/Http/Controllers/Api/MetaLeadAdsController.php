@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\VerifiesMetaWebhook;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\MarketingSequence;
 use App\Services\LeadCaptureService;
+use App\Services\Marketing\ContactService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +21,7 @@ class MetaLeadAdsController extends Controller
     /**
      * Handle incoming Meta Lead Form submission (POST). Signature is checked by the meta.signature middleware.
      */
-    public function handleWebhook(Request $request, LeadCaptureService $leads)
+    public function handleWebhook(Request $request, LeadCaptureService $leads, ContactService $marketing)
     {
         $accessToken = config('services.meta.leads_access_token')
             ?: (AppSetting::where('key', 'meta_capi_token')->value('value') ?: env('META_CAPI_TOKEN'));
@@ -78,9 +80,20 @@ class MetaLeadAdsController extends Controller
                     continue;
                 }
 
+                // Marketing contact: the lead form's consent text covers WhatsApp follow-ups,
+                // and any "meta_lead_ad" follow-up sequence starts from here
+                try {
+                    [$contact] = $marketing->forWhatsApp($result['user']->phone, $result['user']->name, 'meta_lead_ad', $value['ad_id'] ?? $value['form_id'] ?? null);
+                    $marketing->optIn($contact, 'lead_form');
+                    $marketing->tag($contact, 'lead-form');
+                } catch (\Throwable $e) {
+                    Log::error('Meta Lead Ads: marketing contact failed: ' . $e->getMessage());
+                }
+
                 // A form lead has never messaged us, so WhatsApp only delivers an approved template.
+                // A follow-up sequence for lead-form leads replaces this one-off welcome.
                 $template = config('services.meta.lead_welcome_template');
-                if ($template) {
+                if ($template && ! MarketingSequence::where('active', true)->whereIn('trigger_source', ['meta_lead_ad', 'any'])->exists()) {
                     $wa->sendTemplate($result['user']->phone, $template, config('services.meta.template_language'), [$result['user']->name]);
                 } else {
                     Log::info('Meta Lead Ads: META_LEAD_WELCOME_TEMPLATE not set, skipping WhatsApp welcome message.');

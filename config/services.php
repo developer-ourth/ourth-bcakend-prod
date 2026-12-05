@@ -56,6 +56,8 @@ return [
         // Approved WhatsApp template sent to new Lead Ad leads; its body takes {{1}} = name.
         'lead_welcome_template' => env('META_LEAD_WELCOME_TEMPLATE'),
         'template_language' => env('META_TEMPLATE_LANGUAGE', 'en'),
+        // Graph API version for the marketing module (WhatsApp + Instagram)
+        'graph_version' => env('META_GRAPH_VERSION', 'v23.0'),
     ],
 
     // Zoho Inventory (India data centre). Zoho is the source of truth for stock;
@@ -76,6 +78,14 @@ return [
         'payment_account_id' => env('ZOHO_PAYMENT_ACCOUNT_ID'),
         // Only orders placed on/after this date (Y-m-d) are sent to Zoho; earlier ones were entered manually
         'orders_from' => env('ZOHO_ORDERS_FROM'),
+    ],
+
+    // Claude: WhatsApp AI sales assistant (switched on in Marketing Settings)
+    'anthropic' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'sales_model' => env('AI_SALES_MODEL', 'claude-opus-5-5'),
+        // Chat replies don't need deep reasoning; raise to "medium" if answers need more care
+        'sales_effort' => env('AI_SALES_EFFORT', 'low'),
     ],
 
     // Self-hosted Krayin CRM (see ourth-social-media/README.md).

@@ -89,14 +89,23 @@ class MarketingAttributionController extends Controller
                 'name' => PhoneNumber::findUser($phone)?->name ?: 'there',
             ]]);
         } else {
+            // Consent: only WhatsApp contacts who opted in (and never sent STOP) receive broadcasts
+            $subscribed = \App\Models\MarketingContact::subscribed()->pluck('name', 'wa_id');
+
             $recipients = $this->segmentQuery($validated['segment'] ?? 'all')
                 ->get(['id', 'name', 'phone'])
                 ->map(fn (User $user) => [
-                    'phone' => PhoneNumber::normalize($user->phone),
+                    'phone' => PhoneNumber::toE164Digits($user->phone),
                     'name' => $user->name ?: 'valued customer',
                 ])
-                ->filter(fn ($recipient) => $recipient['phone'])
-                ->unique('phone');
+                ->filter(fn ($recipient) => $recipient['phone'] && $subscribed->has($recipient['phone']));
+
+            // Everyone subscribed also includes WhatsApp leads without a website account
+            if (($validated['segment'] ?? 'all') === 'all') {
+                $recipients = $recipients->concat($subscribed->map(fn ($name, $waId) => ['phone' => (string) $waId, 'name' => $name ?: 'valued customer'])->values());
+            }
+
+            $recipients = $recipients->unique('phone')->values();
         }
 
         foreach ($recipients as $recipient) {
