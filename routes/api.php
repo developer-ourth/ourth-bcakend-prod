@@ -330,6 +330,7 @@ Route::prefix('v1')->group(function () {
         // Profile & Account Deletion
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::patch('/profile', [ProfileController::class, 'update']);
+        Route::put('/password', [ProfileController::class, 'updatePassword'])->middleware('throttle:6,1');
         Route::delete('/profile', [ProfileController::class, 'destroy']);
         Route::delete('/account', [ProfileController::class, 'destroy']);
 
